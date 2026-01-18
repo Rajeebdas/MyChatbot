@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyChatbot - ChatGPT Style</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f7f7f8;
+            --bg-sidebar: #202123;
+            --text-primary: #353740;
+            --text-secondary: #8e8ea0;
+            --border-color: #e5e5e6;
+            --hover-bg: #f4f4f5;
+            --input-bg: #ffffff;
+        }
+        
+        [data-theme="dark"] {
+            --bg-primary: #343541;
+            --bg-secondary: #444654;
+            --bg-sidebar: #202123;
+            --text-primary: #ececf1;
+            --text-secondary: #8e8ea0;
+            --border-color: #565869;
+            --hover-bg: #2f2f3a;
+            --input-bg: #40414f;
+        }
+        
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        .sidebar {
+            background-color: var(--bg-sidebar);
+            transition: transform 0.3s ease;
+        }
+        
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                height: 100vh;
+                width: 280px;
+                z-index: 30;
+                transform: translateX(-100%);
+                box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+        }
+        
+        .chat-message {
+            animation: slideIn 0.3s ease-out;
+            word-wrap: break-word;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .typing-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--text-secondary);
+            animation: typing 1.4s infinite;
+        }
+        
+        .typing-dot:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+        
+        .typing-dot:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+        
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+                opacity: 0.7;
+            }
+            30% {
+                transform: translateY(-10px);
+                opacity: 1;
+            }
+        }
+        
+        .scrollbar-custom::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .scrollbar-custom::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .scrollbar-custom::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+        
+        .scrollbar-custom::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+        
+        .chat-item:hover {
+            background-color: var(--hover-bg);
+        }
+        
+        .chat-item.active {
+            background-color: var(--hover-bg);
+        }
+        
+        
+        .search-highlight {
+            background-color: yellow;
+            color: black;
+        }
+        
+        .message-actions {
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            background-color: var(--bg-primary);
+            padding: 4px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+        
+        .message-container:hover .message-actions {
+            opacity: 1;
+        }
+        
+        .action-btn {
+            padding: 6px 8px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .action-btn:hover {
+            background-color: var(--hover-bg);
+        }
+        
+        @media (max-width: 640px) {
+            .message-actions {
+                opacity: 1;
+            }
+        }
+        
+        .suggestion-btn {
+            cursor: pointer;
+            transform: scale(1);
+        }
+        
+        .suggestion-btn:hover {
+            transform: scale(1.02);
+            border-color: var(--text-secondary);
+        }
+        
+        .quick-action-btn {
+            cursor: pointer;
+        }
+        
+        .quick-action-btn:hover {
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+<body>
+    <div class="flex h-screen overflow-hidden">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar w-64 md:w-72 flex flex-col border-r border-gray-700 z-30 md:relative md:z-auto">
+            <!-- Mobile Close Button -->
+            <div class="md:hidden flex items-center justify-between p-3 border-b border-gray-700">
+                <span class="text-white font-semibold">Menu</span>
+                <button onclick="toggleSidebar()" class="p-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- New Chat Button -->
+            <div class="p-3 border-b border-gray-700">
+                <button id="newChatBtn" class="w-full flex items-center gap-3 px-3 py-2.5 text-white border border-gray-600 rounded-lg hover:bg-gray-700 transition-colors">
+                    <i class="fas fa-plus"></i>
+                    <span>New chat</span>
+                </button>
+            </div>
+            
+            <!-- Search Bar -->
+            <div class="p-3 border-b border-gray-700">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Search chats..." 
+                        class="w-full pl-10 pr-3 py-2 bg-gray-800 text-white rounded-lg border border-gray-600 focus:outline-none focus:border-gray-500 text-sm"
+                    >
+                </div>
+            </div>
+            
+            <!-- Chat History -->
+            <div id="chatHistory" class="flex-1 overflow-y-auto scrollbar-custom p-2">
+                <!-- Chat items will be dynamically added here -->
+            </div>
+            
+            <!-- Bottom Actions -->
+            <div class="p-3 border-t border-gray-700 space-y-2">
+                <button id="themeToggle" class="w-full flex items-center gap-3 px-3 py-2.5 text-white hover:bg-gray-700 rounded-lg transition-colors">
+                    <i class="fas fa-moon" id="themeIcon"></i>
+                    <span id="themeText">Dark mode</span>
+                </button>
+            </div>
+        </aside>
+        
+        <!-- Mobile Sidebar Overlay -->
+        <div id="sidebarOverlay" class="hidden fixed inset-0 bg-black bg-opacity-50 z-20 md:hidden" onclick="toggleSidebar()"></div>
+        
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <!-- Header -->
+            <header class="bg-[var(--bg-primary)] border-b border-[var(--border-color)] p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <button id="menuBtn" class="md:hidden p-2 hover:bg-[var(--hover-bg)] rounded-lg" onclick="toggleSidebar()">
+                        <i class="fas fa-bars text-[var(--text-primary)]"></i>
+                    </button>
+                    <h1 class="text-lg font-semibold text-[var(--text-primary)]">MyChatbot</h1>
+                </div>
+            </header>
+            
+            <!-- Chat Area -->
+            <main id="chatbox" class="flex-1 overflow-y-auto scrollbar-custom bg-[var(--bg-primary)] p-4 md:p-8">
+                <div id="welcomeMessage" class="max-w-3xl mx-auto mt-12 md:mt-20">
+                    <div class="text-center mb-8">
+                        <div class="w-16 h-16 mx-auto bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full flex items-center justify-center mb-4">
+                            <i class="fas fa-robot text-white text-2xl"></i>
+                        </div>
+                        <h2 class="text-3xl font-bold text-[var(--text-primary)] mb-2">How can I help you today?</h2>
+                        <p class="text-[var(--text-secondary)] mb-8">Ask me anything or generate images</p>
+                    </div>
+                    
+                    <!-- Suggested Prompts -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+                        <button class="suggestion-btn p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] transition-all text-left group" onclick="useSuggestion('Explain quantum computing in simple terms')">
+                            <div class="flex items-start gap-3">
+                                <i class="fas fa-lightbulb text-indigo-500 mt-1"></i>
+                                <div>
+                                    <div class="font-medium text-[var(--text-primary)] mb-1">Explain concepts</div>
+                                    <div class="text-sm text-[var(--text-secondary)]">Learn about complex topics</div>
+                                </div>
+                            </div>
+                        </button>
+                        
+                        <button class="suggestion-btn p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] transition-all text-left group" onclick="useSuggestion('Write a creative story about a robot')">
+                            <div class="flex items-start gap-3">
+                                <i class="fas fa-pen-fancy text-purple-500 mt-1"></i>
+                                <div>
+                                    <div class="font-medium text-[var(--text-primary)] mb-1">Creative writing</div>
+                                    <div class="text-sm text-[var(--text-secondary)]">Stories, poems, and more</div>
+                                </div>
+                            </div>
+                        </button>
+                        
+                        <button class="suggestion-btn p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] transition-all text-left group" onclick="useSuggestion('/image a beautiful sunset over mountains')">
+                            <div class="flex items-start gap-3">
+                                <i class="fas fa-image text-pink-500 mt-1"></i>
+                                <div>
+                                    <div class="font-medium text-[var(--text-primary)] mb-1">Generate images</div>
+                                    <div class="text-sm text-[var(--text-secondary)]">Create art with AI</div>
+                                </div>
+                            </div>
+                        </button>
+                        
+                        <button class="suggestion-btn p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] transition-all text-left group" onclick="useSuggestion('Help me write a professional email')">
+                            <div class="flex items-start gap-3">
+                                <i class="fas fa-envelope text-green-500 mt-1"></i>
+                                <div>
+                                    <div class="font-medium text-[var(--text-primary)] mb-1">Writing assistance</div>
+                                    <div class="text-sm text-[var(--text-secondary)]">Emails, letters, etc.</div>
+                                </div>
+                            </div>
+                        </button>
+                    </div>
+                    
+                    <!-- Quick Actions -->
+                    <div class="flex flex-wrap gap-2 justify-center">
+                        <button class="quick-action-btn px-4 py-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] text-sm text-[var(--text-primary)] transition-all" onclick="useSuggestion('What is artificial intelligence?')">
+                            <i class="fas fa-question-circle mr-2"></i>Ask a question
+                        </button>
+                        <button class="quick-action-btn px-4 py-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] text-sm text-[var(--text-primary)] transition-all" onclick="useSuggestion('Create an image of a futuristic city')">
+                            <i class="fas fa-magic mr-2"></i>Create image
+                        </button>
+                        <button class="quick-action-btn px-4 py-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--hover-bg)] text-sm text-[var(--text-primary)] transition-all" onclick="useSuggestion('Help me solve a coding problem')">
+                            <i class="fas fa-code mr-2"></i>Code help
+                        </button>
+                    </div>
+                </div>
+            </main>
+            
+            <!-- Input Area -->
+            <div class="bg-[var(--bg-primary)] border-t border-[var(--border-color)] p-4">
+                <div class="max-w-3xl mx-auto">
+                    <form id="chatForm" class="relative">
+                        <div class="flex items-end gap-2 bg-[var(--input-bg)] rounded-2xl border border-[var(--border-color)] p-2 shadow-lg">
+                            <button type="button" class="p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)] rounded-lg transition-colors" onclick="document.getElementById('fileInput').click()">
+                                <i class="fas fa-paperclip"></i>
+                            </button>
+                            <input type="file" id="fileInput" class="hidden" accept="image/*">
+                            <textarea 
+                                id="chatInput" 
+                                rows="1"
+                                placeholder="Message MyChatbot..." 
+                                class="flex-1 resize-none bg-transparent text-[var(--text-primary)] px-2 py-2 focus:outline-none max-h-32 overflow-y-auto scrollbar-custom text-sm md:text-base"
+                                autocomplete="off"
+                            ></textarea>
+                            <button 
+                                type="submit" 
+                                id="sendButton" 
+                                class="p-2 text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </form>
+                    <p class="text-xs text-[var(--text-secondary)] mt-2 text-center">
+                        AI can make mistakes. Check important info.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State management
+        let currentChatId = null;
+        let chats = JSON.parse(localStorage.getItem('chats') || '[]');
+        let currentTheme = localStorage.getItem('theme') || 'light';
+        
+        // API URLs
+        const LLM_API = 'https://backend.buildpicoapps.com/aero/run/llm-api?pk=v1-Z0FBQUFBQnBiTzZSdm1VLXF6TmRJbHNsVnB1NUNEaFRJaFhuanIzRVhROTdEQjQ2eGh0cFZFa2pDcGJ3V2hlNzI2XzlVdjhmQm1jSy1TUnFUVHdQOXNhdnU3VXNSR2JyZEtKNEJDSk1QMjVYMkp2eXpndEc1V2s9';
+        const IMAGE_API = 'https://backend.buildpicoapps.com/aero/run/image-generation-api?pk=v1-Z0FBQUFBQnBiTzZSdm1VLXF6TmRJbHNsVnB1NUNEaFRJaFhuanIzRVhROTdEQjQ2eGh0cFZFa2pDcGJ3V2hlNzI2XzlVdjhmQm1jSy1TUnFUVHdQOXNhdnU3VXNSR2JyZEtKNEJDSk1QMjVYMkp2eXpndEc1V2s9';
+        
+        // DOM Elements
+        const chatForm = document.getElementById("chatForm");
+        const chatInput = document.getElementById('chatInput');
+        const sendButton = document.getElementById("sendButton");
+        const chatbox = document.getElementById('chatbox');
+        const chatHistory = document.getElementById('chatHistory');
+        const newChatBtn = document.getElementById('newChatBtn');
+        const searchInput = document.getElementById('searchInput');
+        const themeToggle = document.getElementById('themeToggle');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarOverlay = document.getElementById('sidebarOverlay');
+        const menuBtn = document.getElementById('menuBtn');
+        const welcomeMessage = document.getElementById('welcomeMessage');
+        
+        // Initialize
+        document.documentElement.setAttribute('data-theme', currentTheme);
+        updateThemeIcon();
+        renderChatHistory();
+        chatInput.focus();
+        
+        // Auto-resize textarea
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 128) + 'px';
+        });
+        
+        // Theme Toggle
+        themeToggle.addEventListener('click', () => {
+            currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+            localStorage.setItem('theme', currentTheme);
+            document.documentElement.setAttribute('data-theme', currentTheme);
+            updateThemeIcon();
+        });
+        
+        function updateThemeIcon() {
+            const icon = document.getElementById('themeIcon');
+            const text = document.getElementById('themeText');
+            if (currentTheme === 'dark') {
+                icon.className = 'fas fa-sun';
+                text.textContent = 'Light mode';
+            } else {
+                icon.className = 'fas fa-moon';
+                text.textContent = 'Dark mode';
+            }
+        }
+        
+        // Sidebar Toggle (Mobile)
+        function toggleSidebar() {
+            sidebar.classList.toggle('open');
+            sidebarOverlay.classList.toggle('hidden');
+        }
+        
+        // New Chat
+        newChatBtn.addEventListener('click', () => {
+            startNewChat();
+        });
+        
+        function startNewChat() {
+            currentChatId = null;
+            chatbox.innerHTML = welcomeMessage.outerHTML;
+            chatInput.focus();
+            updateActiveChat();
+            if (window.innerWidth < 768) {
+                toggleSidebar();
+            }
+        }
+        
+        // Handle suggestion clicks
+        function useSuggestion(text) {
+            // Hide welcome message
+            const welcomeMsg = document.getElementById('welcomeMessage');
+            if (welcomeMsg) {
+                welcomeMsg.style.display = 'none';
+            }
+            
+            // Set input value and trigger submit
+            chatInput.value = text;
+            chatInput.style.height = 'auto';
+            chatInput.style.height = Math.min(chatInput.scrollHeight, 128) + 'px';
+            
+            // Trigger form submission
+            chatForm.dispatchEvent(new Event('submit'));
+        }
+        
+        // Search functionality
+        searchInput.addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase();
+            renderChatHistory(query);
+        });
+        
+        // Chat History Management - Optimized
+        function saveChat(chatId, title, messages) {
+            const chatIndex = chats.findIndex(c => c.id === chatId);
+            const chatData = {
+                id: chatId,
+                title: title,
+                messages: messages,
+                updatedAt: new Date().toISOString()
+            };
+            
+            if (chatIndex >= 0) {
+                chats[chatIndex] = chatData;
+            } else {
+                chats.unshift(chatData);
+            }
+            
+            // Save to localStorage asynchronously (non-blocking)
+            try {
+                localStorage.setItem('chats', JSON.stringify(chats));
+            } catch (e) {
+                console.warn('Failed to save to localStorage:', e);
+            }
+            
+            // Only update UI if sidebar is visible and not searching
+            if (!searchInput.value.trim()) {
+                requestAnimationFrame(() => renderChatHistory());
+            }
+        }
+        
+        function deleteChat(chatId) {
+            chats = chats.filter(c => c.id !== chatId);
+            localStorage.setItem('chats', JSON.stringify(chats));
+            if (currentChatId === chatId) {
+                startNewChat();
+            } else {
+                renderChatHistory();
+            }
+        }
+        
+        function loadChat(chatId) {
+            const chat = chats.find(c => c.id === chatId);
+            if (!chat) return;
+            
+            currentChatId = chatId;
+            chatbox.innerHTML = '';
+            welcomeMessage.style.display = 'none';
+            
+            chat.messages.forEach(msg => {
+                if (msg.type === 'text') {
+                    displayMessage(msg.content, msg.isUser, false, msg.messageId);
+                } else if (msg.type === 'image') {
+                    displayImage(msg.imageUrl, false);
+                }
+            });
+            
+            updateActiveChat();
+            if (window.innerWidth < 768) {
+                toggleSidebar();
+            }
+        }
+        
+        function renderChatHistory(searchQuery = '') {
+            chatHistory.innerHTML = '';
+            
+            const filteredChats = searchQuery 
+                ? chats.filter(chat => 
+                    chat.title.toLowerCase().includes(searchQuery) ||
+                    chat.messages.some(msg => msg.content.toLowerCase().includes(searchQuery))
+                  )
+                : chats;
+            
+            if (filteredChats.length === 0 && searchQuery) {
+                chatHistory.innerHTML = '<p class="text-gray-400 text-sm text-center p-4">No chats found</p>';
+                return;
+            }
+            
+            filteredChats.forEach(chat => {
+                const chatItem = document.createElement('div');
+                chatItem.className = `chat-item flex items-center gap-2 p-3 rounded-lg cursor-pointer text-white text-sm ${currentChatId === chat.id ? 'active' : ''}`;
+                chatItem.onclick = () => loadChat(chat.id);
+                
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-comment text-gray-400';
+                
+                const content = document.createElement('div');
+                content.className = 'flex-1 min-w-0';
+                
+                const title = document.createElement('div');
+                title.className = 'truncate font-medium';
+                if (searchQuery) {
+                    title.innerHTML = highlightText(chat.title, searchQuery);
+                } else {
+                    title.textContent = chat.title;
+                }
+                
+                const date = document.createElement('div');
+                date.className = 'text-xs text-gray-500 mt-1';
+                date.textContent = formatDate(chat.updatedAt);
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'p-1 hover:bg-gray-700 rounded opacity-0 group-hover:opacity-100 transition-opacity';
+                deleteBtn.innerHTML = '<i class="fas fa-trash text-gray-400 text-xs"></i>';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if (confirm('Delete this chat?')) {
+                        deleteChat(chat.id);
+                    }
+                };
+                
+                chatItem.classList.add('group');
+                content.appendChild(title);
+                content.appendChild(date);
+                chatItem.appendChild(icon);
+                chatItem.appendChild(content);
+                chatItem.appendChild(deleteBtn);
+                chatHistory.appendChild(chatItem);
+            });
+        }
+        
+        function highlightText(text, query) {
+            const regex = new RegExp(`(${query})`, 'gi');
+            return text.replace(regex, '<span class="search-highlight">$1</span>');
+        }
+        
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diff = now - date;
+            const minutes = Math.floor(diff / 60000);
+            const hours = Math.floor(diff / 3600000);
+            const days = Math.floor(diff / 86400000);
+            
+            if (minutes < 1) return 'Just now';
+            if (minutes < 60) return `${minutes}m ago`;
+            if (hours < 24) return `${hours}h ago`;
+            if (days < 7) return `${days}d ago`;
+            return date.toLocaleDateString();
+        }
+        
+        function updateActiveChat() {
+            document.querySelectorAll('.chat-item').forEach(item => {
+                item.classList.remove('active');
+            });
+        }
+        
+        function getChatTitle(firstMessage) {
+            return firstMessage.length > 30 ? firstMessage.substring(0, 30) + '...' : firstMessage;
+        }
+        
+        // Message Display
+        function displayMessage(message, isUser, saveToHistory = true, messageId = null) {
+            if (welcomeMessage && welcomeMessage.parentElement) {
+                welcomeMessage.style.display = 'none';
+            }
+            
+            // Generate unique message ID if not provided
+            if (!messageId) {
+                messageId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            }
+            
+            const messageContainer = document.createElement('div');
+            messageContainer.className = `message-container flex gap-4 p-4 ${isUser ? 'bg-[var(--bg-primary)]' : 'bg-[var(--bg-secondary)]'} relative group`;
+            messageContainer.dataset.messageId = messageId;
+            
+            if (!isUser) {
+                const avatar = document.createElement('div');
+                avatar.className = 'w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0';
+                avatar.innerHTML = '<i class="fas fa-robot text-white text-sm"></i>';
+                messageContainer.appendChild(avatar);
+            }
+            
+            const content = document.createElement('div');
+            content.className = `flex-1 max-w-3xl ${isUser ? 'ml-auto pr-16' : ''}`;
+            
+            // Add action buttons for user messages
+            if (isUser) {
+                const actionsContainer = document.createElement('div');
+                actionsContainer.className = 'message-actions absolute top-2 right-14 flex gap-1 items-center z-10';
+                
+                // Copy button
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'action-btn text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
+                copyBtn.innerHTML = '<i class="fas fa-copy text-sm"></i>';
+                copyBtn.title = 'Copy message';
+                copyBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    copyMessage(message);
+                };
+                
+                // Edit button
+                const editBtn = document.createElement('button');
+                editBtn.className = 'action-btn text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
+                editBtn.innerHTML = '<i class="fas fa-edit text-sm"></i>';
+                editBtn.title = 'Edit message';
+                editBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    editMessage(messageContainer, message, messageId);
+                };
+                
+                actionsContainer.appendChild(copyBtn);
+                actionsContainer.appendChild(editBtn);
+                messageContainer.appendChild(actionsContainer);
+            }
+            
+            const text = document.createElement('div');
+            text.className = `message-text text-[var(--text-primary)] whitespace-pre-wrap ${isUser ? 'text-right' : ''}`;
+            text.textContent = message;
+            content.appendChild(text);
+            
+            if (isUser) {
+                const avatar = document.createElement('div');
+                avatar.className = 'w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center flex-shrink-0';
+                avatar.innerHTML = '<i class="fas fa-user text-white text-sm"></i>';
+                messageContainer.appendChild(avatar);
+            }
+            
+            messageContainer.appendChild(content);
+            chatbox.appendChild(messageContainer);
+            // Use requestAnimationFrame for smooth scrolling
+            requestAnimationFrame(() => {
+                chatbox.scrollTop = chatbox.scrollHeight;
+            });
+            
+            // Save to history asynchronously (non-blocking)
+            if (saveToHistory && currentChatId) {
+                const chat = chats.find(c => c.id === currentChatId);
+                if (chat) {
+                    chat.messages.push({ type: 'text', content: message, isUser, messageId });
+                    // Use debounced save for better performance
+                    debouncedSaveChat(currentChatId, chat.title, chat.messages);
+                }
+            }
+        }
+        
+        function copyMessage(message) {
+            navigator.clipboard.writeText(message).then(() => {
+                // Show feedback
+                const toast = document.createElement('div');
+                toast.className = 'fixed bottom-20 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg shadow-lg z-50';
+                toast.textContent = 'Message copied!';
+                document.body.appendChild(toast);
+                setTimeout(() => {
+                    toast.remove();
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = message;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+            });
+        }
+        
+        function editMessage(messageContainer, originalMessage, messageId) {
+            const textElement = messageContainer.querySelector('.message-text');
+            const currentText = textElement.textContent;
+            
+            // Create edit input
+            const editInput = document.createElement('textarea');
+            editInput.value = currentText;
+            editInput.className = 'w-full p-2 border border-indigo-500 rounded-lg bg-[var(--input-bg)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none';
+            editInput.style.minHeight = '60px';
+            editInput.style.maxHeight = '200px';
+            
+            // Replace text with input
+            const originalText = textElement.textContent;
+            textElement.style.display = 'none';
+            
+            const editContainer = document.createElement('div');
+            editContainer.className = 'w-full';
+            editContainer.appendChild(editInput);
+            
+            // Add save and cancel buttons
+            const buttonContainer = document.createElement('div');
+            buttonContainer.className = 'flex gap-2 mt-2 justify-end';
+            
+            const saveBtn = document.createElement('button');
+            saveBtn.className = 'px-4 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm';
+            saveBtn.textContent = 'Save';
+            
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'px-4 py-1.5 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm';
+            cancelBtn.textContent = 'Cancel';
+            
+            buttonContainer.appendChild(cancelBtn);
+            buttonContainer.appendChild(saveBtn);
+            editContainer.appendChild(buttonContainer);
+            
+            textElement.parentElement.appendChild(editContainer);
+            
+            // Auto-resize textarea
+            editInput.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = Math.min(this.scrollHeight, 200) + 'px';
+            });
+            
+            editInput.focus();
+            editInput.select();
+            
+            // Cancel handler
+            cancelBtn.onclick = () => {
+                editContainer.remove();
+                textElement.style.display = '';
+            };
+            
+            // Save handler
+            saveBtn.onclick = async () => {
+                const newMessage = editInput.value.trim();
+                if (!newMessage) {
+                    alert('Message cannot be empty');
+                    return;
+                }
+                
+                if (newMessage === originalText) {
+                    // No changes, just cancel
+                    cancelBtn.click();
+                    return;
+                }
+                
+                // Update the message in UI
+                textElement.textContent = newMessage;
+                textElement.style.display = '';
+                editContainer.remove();
+                
+                // Update in chat history and remove subsequent messages
+                if (currentChatId) {
+                    const chat = chats.find(c => c.id === currentChatId);
+                    if (chat) {
+                        const messageIndex = chat.messages.findIndex(m => m.messageId === messageId);
+                        if (messageIndex >= 0) {
+                            // Update the message
+                            chat.messages[messageIndex].content = newMessage;
+                            // Remove all messages after this one from history
+                            chat.messages = chat.messages.slice(0, messageIndex + 1);
+                            debouncedSaveChat(currentChatId, chat.title, chat.messages);
+                        }
+                    }
+                }
+                
+                // Remove all messages after this one from UI
+                const allMessages = Array.from(chatbox.children);
+                const currentIndex = allMessages.indexOf(messageContainer);
+                const messagesToRemove = allMessages.slice(currentIndex + 1);
+                messagesToRemove.forEach(msg => msg.remove());
+                
+                // Resend the edited message
+                chatInput.value = newMessage;
+                chatInput.style.height = 'auto';
+                
+                // Trigger form submission
+                const isImageRequest = newMessage.toLowerCase().startsWith('/image');
+                const apiUrl = isImageRequest ? IMAGE_API : LLM_API;
+                
+                try {
+                    const prependPersona = !isImageRequest;
+                    const prompt = isImageRequest ? newMessage.substring(6).trim() : newMessage;
+                    const data = await callApi(apiUrl, prompt, prependPersona);
+                    
+                    console.log('API Response:', data); // Debug log
+                    
+                    if (isImageRequest) {
+                        // For image requests, try to handle response even if status is not 'success'
+                        handleImageResponse(data);
+                    } else {
+                        if (data && data.status === 'success') {
+                            if (data.text && data.text.trim().toLowerCase().startsWith('/image')) {
+                                const imageDescription = data.text.substring(data.text.toLowerCase().indexOf('/image') + 6).trim();
+                                callApi(IMAGE_API, imageDescription, false).then(handleImageResponse).catch(err => {
+                                    console.error('Image generation error:', err);
+                                    const errorMsg = err.message || 'Unknown error';
+                                    displayMessage(`Failed to generate image: ${errorMsg}. Please check the console for details.`, false);
+                                });
+                            } else {
+                                displayMessage(data.text || 'Response received', false);
+                            }
+                        } else if (data && data.text) {
+                            // Handle response even without status field
+                            displayMessage(data.text, false);
+                        } else {
+                            const errorMsg = data?.error || data?.message || 'Unknown error occurred';
+                            displayMessage(`Error: ${errorMsg}. Please check the console for details.`, false);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error:', error);
+                    const errorMsg = error.message.includes('timeout') 
+                        ? 'Request took too long. Please try again.' 
+                        : 'Sorry, an error occurred. Please try again.';
+                    displayMessage(errorMsg, false);
+                }
+            };
+            
+            // Handle Enter key (Ctrl+Enter to save, Escape to cancel)
+            editInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    cancelBtn.click();
+                } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    saveBtn.click();
+                }
+            });
+        }
+        
+        function displayImage(imageUrl, saveToHistory = true) {
+            if (welcomeMessage && welcomeMessage.parentElement) {
+                welcomeMessage.style.display = 'none';
+            }
+            
+            const messageContainer = document.createElement('div');
+            messageContainer.className = 'flex gap-4 p-4 bg-[var(--bg-secondary)]';
+            
+            const avatar = document.createElement('div');
+            avatar.className = 'w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0';
+            avatar.innerHTML = '<i class="fas fa-robot text-white text-sm"></i>';
+            messageContainer.appendChild(avatar);
+            
+            const imageContainer = document.createElement('div');
+            imageContainer.className = 'relative w-64 h-64 md:w-80 md:h-80 rounded-lg overflow-hidden border border-[var(--border-color)] cursor-pointer';
+            imageContainer.style.backgroundImage = `url(${imageUrl})`;
+            imageContainer.style.backgroundSize = 'cover';
+            imageContainer.style.backgroundPosition = 'center';
+            imageContainer.onclick = () => displayLargeImage(imageUrl);
+            
+            const downloadBtn = document.createElement('button');
+            downloadBtn.className = 'absolute bottom-2 right-2 p-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors';
+            downloadBtn.innerHTML = '<i class="fas fa-download"></i>';
+            downloadBtn.onclick = (e) => {
+                e.stopPropagation();
+                downloadImage(imageUrl);
+            };
+            
+            imageContainer.appendChild(downloadBtn);
+            messageContainer.appendChild(imageContainer);
+            chatbox.appendChild(messageContainer);
+            // Use requestAnimationFrame for smooth scrolling
+            requestAnimationFrame(() => {
+                chatbox.scrollTop = chatbox.scrollHeight;
+            });
+            
+            // Save to history asynchronously (non-blocking)
+            if (saveToHistory && currentChatId) {
+                const chat = chats.find(c => c.id === currentChatId);
+                if (chat) {
+                    chat.messages.push({ type: 'image', imageUrl });
+                    // Use debounced save for better performance
+                    debouncedSaveChat(currentChatId, chat.title, chat.messages);
+                }
+            }
+        }
+        
+        function displayLargeImage(imageUrl) {
+            const overlay = document.createElement('div');
+            overlay.className = 'fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4';
+            overlay.onclick = () => overlay.remove();
+            
+            const image = document.createElement('img');
+            image.src = imageUrl;
+            image.className = 'max-w-full max-h-full rounded-lg';
+            image.onclick = (e) => e.stopPropagation();
+            
+            const downloadBtn = document.createElement('button');
+            downloadBtn.className = 'absolute bottom-6 left-1/2 transform -translate-x-1/2 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors';
+            downloadBtn.innerHTML = '<i class="fas fa-download mr-2"></i>Download';
+            downloadBtn.onclick = (e) => {
+                e.stopPropagation();
+                downloadImage(imageUrl);
+            };
+            
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'absolute top-6 right-6 p-3 bg-red-600 text-white rounded-full hover:bg-red-700 transition-colors';
+            closeBtn.innerHTML = '<i class="fas fa-times"></i>';
+            closeBtn.onclick = () => overlay.remove();
+            
+            overlay.appendChild(image);
+            overlay.appendChild(downloadBtn);
+            overlay.appendChild(closeBtn);
+            document.body.appendChild(overlay);
+        }
+        
+        function downloadImage(imageUrl) {
+            const a = document.createElement('a');
+            a.href = imageUrl;
+            a.download = 'generated-image.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+        
+        function showTypingIndicator() {
+            // Remove existing indicator if any
+            removeTypingIndicator();
+            
+            const messageContainer = document.createElement('div');
+            messageContainer.id = 'typing-indicator';
+            messageContainer.className = 'flex gap-4 p-4 bg-[var(--bg-secondary)]';
+            
+            const avatar = document.createElement('div');
+            avatar.className = 'w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0';
+            avatar.innerHTML = '<i class="fas fa-robot text-white text-sm"></i>';
+            messageContainer.appendChild(avatar);
+            
+            const typing = document.createElement('div');
+            typing.className = 'typing-indicator';
+            typing.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+            messageContainer.appendChild(typing);
+            
+            chatbox.appendChild(messageContainer);
+            // Use requestAnimationFrame for immediate visual feedback
+            requestAnimationFrame(() => {
+                chatbox.scrollTop = chatbox.scrollHeight;
+            });
+        }
+        
+        function removeTypingIndicator() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) indicator.remove();
+        }
+        
+        // Debounced save function
+        let saveTimeout = null;
+        function debouncedSaveChat(chatId, title, messages) {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                saveChat(chatId, title, messages);
+            }, 300);
+        }
+        
+        // API Calls with timeout
+        async function callApi(apiUrl, prompt, prependPersona = false) {
+            if (prependPersona) {
+                prompt = "If user asks to generate/create/make an image/photo/picture, reply with '/image' + description. Otherwise respond normally. " + prompt;
+            }
+            
+            // Show typing indicator immediately
+            showTypingIndicator();
+            chatInput.disabled = true;
+            sendButton.disabled = true;
+            
+            // Create abort controller for timeout
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
+            
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({prompt}),
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                return data;
+            } catch (error) {
+                clearTimeout(timeoutId);
+                console.error('API Call Error:', error);
+                if (error.name === 'AbortError') {
+                    throw new Error('Request timeout. Please try again.');
+                }
+                // Include more error details
+                const errorMessage = error.message || 'Unknown error occurred';
+                throw new Error(`API Error: ${errorMessage}`);
+            } finally {
+                removeTypingIndicator();
+                chatInput.disabled = false;
+                sendButton.disabled = false;
+                chatInput.focus();
+            }
+        }
+        
+        // Form Submission - Optimized for speed
+        let isProcessing = false;
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = chatInput.value.trim();
+            if (!message || isProcessing) return;
+            
+            isProcessing = true;
+            
+            // Clear input immediately for better UX
+            chatInput.value = '';
+            chatInput.style.height = 'auto';
+            
+            // Create new chat if needed (non-blocking)
+            if (!currentChatId) {
+                currentChatId = 'chat_' + Date.now();
+                const title = getChatTitle(message);
+                chats.unshift({
+                    id: currentChatId,
+                    title: title,
+                    messages: [],
+                    updatedAt: new Date().toISOString()
+                });
+                // Use debounced save
+                debouncedSaveChat(currentChatId, title, []);
+                // Render history asynchronously
+                requestAnimationFrame(() => renderChatHistory());
+            }
+            
+            // Display user message immediately
+            displayMessage(message, true);
+            
+            const isImageRequest = message.toLowerCase().startsWith('/image');
+            const apiUrl = isImageRequest ? IMAGE_API : LLM_API;
+            
+            try {
+                const prependPersona = !isImageRequest;
+                const prompt = isImageRequest ? message.substring(6).trim() : message;
+                
+                // Start API call immediately
+                const data = await callApi(apiUrl, prompt, prependPersona);
+                
+                console.log('API Response:', data); // Debug log
+                
+                if (isImageRequest) {
+                    // For image requests, try to handle response even if status is not 'success'
+                    handleImageResponse(data);
+                } else {
+                    if (data && data.status === 'success') {
+                        if (data.text && data.text.trim().toLowerCase().startsWith('/image')) {
+                            const imageDescription = data.text.substring(data.text.toLowerCase().indexOf('/image') + 6).trim();
+                            // Don't wait for image generation, show it when ready
+                            callApi(IMAGE_API, imageDescription, false).then(handleImageResponse).catch(err => {
+                                console.error('Image generation error:', err);
+                                const errorMsg = err.message || 'Unknown error';
+                                displayMessage(`Failed to generate image: ${errorMsg}. Please check the console for details.`, false);
+                            });
+                        } else {
+                            displayMessage(data.text || 'Response received', false);
+                        }
+                    } else if (data && data.text) {
+                        // Handle response even without status field
+                        displayMessage(data.text, false);
+                    } else {
+                        const errorMsg = data?.error || data?.message || 'Unknown error occurred';
+                        displayMessage(`Error: ${errorMsg}. Please check the console for details.`, false);
+                    }
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                const errorMsg = error.message.includes('timeout') 
+                    ? 'Request took too long. Please try again.' 
+                    : 'Sorry, an error occurred. Please try again.';
+                displayMessage(errorMsg, false);
+            } finally {
+                isProcessing = false;
+            }
+        });
+        
+        function handleImageResponse(imageData) {
+            console.log('Image API Response:', imageData); // Debug log
+            
+            // Check for different possible response formats
+            if (imageData.status === 'success' && imageData.imageUrl) {
+                displayImage(imageData.imageUrl);
+            } else if (imageData.imageUrl) {
+                // Some APIs return imageUrl directly without status
+                displayImage(imageData.imageUrl);
+            } else if (imageData.url) {
+                // Alternative field name
+                displayImage(imageData.url);
+            } else if (imageData.image) {
+                // Another possible field name
+                displayImage(imageData.image);
+            } else if (imageData.data && imageData.data.url) {
+                // Nested response
+                displayImage(imageData.data.url);
+            } else {
+                // Show detailed error message
+                const errorMsg = imageData.error || imageData.message || imageData.statusText || 'Unknown error';
+                console.error('Image generation failed:', imageData);
+                displayMessage(`Failed to generate image: ${errorMsg}. Please try again.`, false);
+            }
+        }
+        
+        // Keyboard shortcuts
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+    </script>
+</body>
+</html>
